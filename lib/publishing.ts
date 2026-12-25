@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getFreshAccount } from "@/lib/accounts";
+import { getPost, isConnectorEnabled, legOutcome } from "@/lib/connector/zernio";
 import { composeText, validatePost } from "@/lib/network-rules";
 import type { PostStatus } from "@/lib/posts";
 import { getPublisher, publishesAutomatically, type PublishResult } from "@/lib/publishers";
@@ -8,7 +9,11 @@ import type { Database, Json } from "@/lib/supabase/database.types";
 
 type Admin = SupabaseClient<Database>;
 
-export type PublishOutcome = { ok: true; url: string } | { ok: false; error: string } | { ok: false; skipped: true };
+export type PublishOutcome =
+  | { ok: true; url: string }
+  | { ok: false; error: string }
+  | { ok: false; skipped: true }
+  | { ok: false; pending: true };
 
 // Publie une publication. Règle 5 : la ligne passe d'abord en « publishing » par une mise à jour
 // conditionnelle (verrou) ; si une autre exécution l'a déjà prise, on n'envoie rien.
@@ -82,9 +87,28 @@ export async function publishPost(
     }
 
     const account = await getFreshAccount(admin, accountRow);
-    const result = await publisher.publish({ text: composeText(post.body, post.hashtags), media, account });
+    const result = await publisher.publish({
+      postId: post.id,
+      attempt: post.attempts,
+      text: composeText(post.body, post.hashtags),
+      media,
+      account,
+    });
 
     if (!result.ok) return await fail(result.error, result);
+
+    // Connecteur : envoi accepté, résultat suivi par le planificateur (la ligne reste « publishing »)
+    if (result.ok === "pending") {
+      await admin.from("publish_logs").insert({
+        post_id: post.id,
+        request_summary: result.trace.request as Json,
+        response_status: result.trace.status ?? null,
+        response_body: result.trace.body ?? null,
+        success: true,
+      });
+      await admin.from("posts").update({ external_post_id: result.externalId }).eq("id", post.id);
+      return { ok: false, pending: true };
+    }
 
     await admin.from("publish_logs").insert({
       post_id: post.id,
@@ -110,4 +134,45 @@ export async function publishPost(
     const message = error instanceof Error ? error.message : String(error);
     return await fail(`Erreur pendant l'envoi : ${message}. Vérifiez sur le réseau avant de réessayer.`);
   }
+}
+
+// Suivi des envois acceptés par le connecteur (appelé par le planificateur toutes les 5 minutes).
+// Une publication « publishing » avec un identifiant externe attend le résultat du connecteur.
+export async function reconcilePendingPosts(admin: Admin) {
+  const summary = { pending: 0, published: 0, failed: 0 };
+  if (!isConnectorEnabled()) return summary;
+  const { data: rows } = await admin
+    .from("posts")
+    .select("id, external_post_id, updated_at")
+    .eq("status", "publishing")
+    .not("external_post_id", "is", null)
+    .limit(50);
+
+  for (const row of rows ?? []) {
+    const { res, post } = await getPost(row.external_post_id as string);
+    const outcome = res.ok ? legOutcome(post) : { state: "pending" as const };
+    const log = { post_id: row.id, request_summary: { connector: "zernio", check: row.external_post_id } as Json, response_status: res.status, response_body: res.text.slice(0, 4000) };
+    if (outcome.state === "published") {
+      summary.published++;
+      await admin.from("publish_logs").insert({ ...log, success: true });
+      await admin
+        .from("posts")
+        .update({
+          status: "published",
+          published_url: outcome.url || null,
+          external_post_id: outcome.externalId,
+          published_at: new Date().toISOString(),
+          error_message: null,
+        })
+        .eq("id", row.id)
+        .eq("status", "publishing");
+    } else if (outcome.state === "failed") {
+      summary.failed++;
+      await admin.from("publish_logs").insert({ ...log, success: false });
+      await admin.from("posts").update({ status: "failed", error_message: outcome.error }).eq("id", row.id).eq("status", "publishing");
+    } else {
+      summary.pending++;
+    }
+  }
+  return summary;
 }

@@ -292,6 +292,7 @@ export const fr = {
     noMedia: "Aucune image.",
     deleted: "Publication supprimée.",
     published: "Publication envoyée.",
+    sending: "Envoi en cours : le statut se mettra à jour dans quelques minutes.",
     publishFailed: "Échec de la publication : {message}",
     scheduled: "Publication programmée.",
     lockedHint: "Cette publication est publiée ou en cours d'envoi : elle ne peut plus être modifiée.",

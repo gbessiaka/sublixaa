@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ConnectorAccount } from "@/lib/connector/zernio";
 import { decrypt, encryptOptional, encrypt } from "@/lib/crypto";
 import { getPublisher, type OAuthAccount, type PublishAccount, type Publisher, type TokenSet } from "@/lib/publishers";
 import type { Database, Tables } from "@/lib/supabase/database.types";
@@ -60,6 +61,27 @@ export async function saveAccount(admin: Admin, ownerId: string, clientId: strin
       scopes: account.scopes ?? [],
       metadata: (account.metadata ?? {}) as Database["public"]["Tables"]["social_accounts"]["Insert"]["metadata"],
       status: statusFor(publisher, account, expiresAt),
+    },
+    { onConflict: "client_id,network,external_id" },
+  );
+  if (error) throw new Error(error.message);
+}
+
+// Compte connecté via le connecteur unifié : aucun jeton, seulement sa référence chez le connecteur
+export async function saveConnectorAccount(admin: Admin, ownerId: string, clientId: string, network: string, account: ConnectorAccount) {
+  const { error } = await admin.from("social_accounts").upsert(
+    {
+      owner_id: ownerId,
+      client_id: clientId,
+      network,
+      external_id: account.id,
+      display_name: account.displayName || account.username || null,
+      access_token_enc: null,
+      refresh_token_enc: null,
+      token_expires_at: null,
+      scopes: [],
+      metadata: { connector: "zernio", platform: account.platform, username: account.username ?? null, profileUrl: account.profileUrl ?? null },
+      status: "active",
     },
     { onConflict: "client_id,network,external_id" },
   );

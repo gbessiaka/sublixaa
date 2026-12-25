@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { computeStatus } from "@/lib/accounts";
 import { getOwnerContextOrNull } from "@/lib/auth/session";
+import { deleteAccount } from "@/lib/connector/zernio";
 import { getPublisher } from "@/lib/publishers";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -11,6 +12,16 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export async function disconnectAccountAction(accountId: string, clientId: string) {
   const ctx = await getOwnerContextOrNull();
   if (!ctx) return;
+  const { data: account } = await ctx.supabase.from("social_accounts").select("external_id, metadata").eq("id", accountId).maybeSingle();
+  // Compte du connecteur : on le retire aussi chez le connecteur (la page n'est plus autorisée)
+  const meta = (account?.metadata ?? {}) as { connector?: string };
+  if (account && meta.connector === "zernio") {
+    try {
+      await deleteAccount(account.external_id);
+    } catch (error) {
+      console.error("Déconnexion chez le connecteur impossible", error instanceof Error ? error.message : error);
+    }
+  }
   await ctx.supabase.from("social_accounts").delete().eq("id", accountId);
   revalidatePath(`/clients/${clientId}`);
 }

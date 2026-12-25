@@ -57,14 +57,14 @@ isOneToOne: false
                   ]
                 },"clients": {
                   Row: {
-                    "archived_at": string | null,"brand_colors": Json | null,"created_at": string,"description": string | null,"examples": (string)[],"goals": string | null,"hashtags": (string)[],"id": string,"industry": string | null,"language": string,"logo_url": string | null,"name": string,"owner_id": string,"products": string | null,"target_audience": string | null,"tone": string | null,"updated_at": string,"words_to_avoid": (string)[],"words_to_use": (string)[]
+                    "archived_at": string | null,"brand_colors": Json | null,"connector_profile_id": string | null,"created_at": string,"description": string | null,"examples": (string)[],"goals": string | null,"hashtags": (string)[],"id": string,"industry": string | null,"language": string,"logo_url": string | null,"name": string,"owner_id": string,"products": string | null,"target_audience": string | null,"tone": string | null,"updated_at": string,"words_to_avoid": (string)[],"words_to_use": (string)[]
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived_at"?: string | null,"brand_colors"?: Json | null,"created_at"?: string,"description"?: string | null,"examples"?: (string)[],"goals"?: string | null,"hashtags"?: (string)[],"id"?: string,"industry"?: string | null,"language"?: string,"logo_url"?: string | null,"name": string,"owner_id"?: string,"products"?: string | null,"target_audience"?: string | null,"tone"?: string | null,"updated_at"?: string,"words_to_avoid"?: (string)[],"words_to_use"?: (string)[]
+                    "archived_at"?: string | null,"brand_colors"?: Json | null,"connector_profile_id"?: string | null,"created_at"?: string,"description"?: string | null,"examples"?: (string)[],"goals"?: string | null,"hashtags"?: (string)[],"id"?: string,"industry"?: string | null,"language"?: string,"logo_url"?: string | null,"name": string,"owner_id"?: string,"products"?: string | null,"target_audience"?: string | null,"tone"?: string | null,"updated_at"?: string,"words_to_avoid"?: (string)[],"words_to_use"?: (string)[]
                   }
                   Update: {
-                    "archived_at"?: string | null,"brand_colors"?: Json | null,"created_at"?: string,"description"?: string | null,"examples"?: (string)[],"goals"?: string | null,"hashtags"?: (string)[],"id"?: string,"industry"?: string | null,"language"?: string,"logo_url"?: string | null,"name"?: string,"owner_id"?: string,"products"?: string | null,"target_audience"?: string | null,"tone"?: string | null,"updated_at"?: string,"words_to_avoid"?: (string)[],"words_to_use"?: (string)[]
+                    "archived_at"?: string | null,"brand_colors"?: Json | null,"connector_profile_id"?: string | null,"created_at"?: string,"description"?: string | null,"examples"?: (string)[],"goals"?: string | null,"hashtags"?: (string)[],"id"?: string,"industry"?: string | null,"language"?: string,"logo_url"?: string | null,"name"?: string,"owner_id"?: string,"products"?: string | null,"target_audience"?: string | null,"tone"?: string | null,"updated_at"?: string,"words_to_avoid"?: (string)[],"words_to_use"?: (string)[]
                   }
                   Relationships: [
                     

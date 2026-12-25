@@ -1,10 +1,12 @@
 import "server-only";
+import { isConnectorEnabled } from "@/lib/connector/zernio";
 import { getRules } from "@/lib/network-rules";
 import { linkedinPagePublisher, linkedinPersonPublisher } from "./linkedin";
 import { facebookPublisher } from "./meta-facebook";
 import { instagramPublisher } from "./meta-instagram";
 import type { Publisher } from "./types";
 import { xPublisher } from "./x";
+import { zernioPublishers } from "./zernio";
 
 export type { Publisher, PublishAccount, PublishInput, PublishResult, OAuthAccount, TokenSet } from "./types";
 
@@ -17,12 +19,17 @@ const PUBLISHERS: Publisher[] = [
   xPublisher,
 ];
 
+// Si le connecteur unifié est configuré (ZERNIO_API_KEY), il remplace les adaptateurs directs
+function activePublishers(): Publisher[] {
+  return isConnectorEnabled() ? zernioPublishers : PUBLISHERS;
+}
+
 export function getPublisher(network: string): Publisher | null {
-  return PUBLISHERS.find((p) => p.network === network) ?? null;
+  return activePublishers().find((p) => p.network === network) ?? null;
 }
 
 export function listPublishers(): Publisher[] {
-  return PUBLISHERS;
+  return activePublishers();
 }
 
 export function isPublisherConfigured(publisher: Publisher): boolean {

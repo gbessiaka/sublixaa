@@ -151,6 +151,7 @@ export async function publishNowAction(postId: string, _prev: ActionState): Prom
   revalidate(postId);
   if (outcome.ok) return { ok: true, message: t.post.published };
   if ("skipped" in outcome) return { error: t.post.errors.invalidTransition };
+  if ("pending" in outcome) return { ok: true, message: t.post.sending };
   return { error: interpolate(t.post.publishFailed, { message: outcome.error }) };
 }
 

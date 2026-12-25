@@ -35,6 +35,9 @@ export type PublishMedia = {
 };
 
 export type PublishInput = {
+  // Identifiant de la publication et numéro de tentative (clé anti-doublon du connecteur)
+  postId: string;
+  attempt: number;
   text: string;
   media: PublishMedia[];
   account: PublishAccount;
@@ -45,7 +48,9 @@ export type PublishTrace = { request: Record<string, unknown>; status?: number; 
 
 export type PublishResult =
   | { ok: true; url: string; externalId: string; trace: PublishTrace }
-  | { ok: false; error: string; trace: PublishTrace };
+  | { ok: false; error: string; trace: PublishTrace }
+  // Envoi accepté par le connecteur, résultat pas encore connu (suivi par le planificateur)
+  | { ok: "pending"; externalId: string; trace: PublishTrace };
 
 export type Publisher = {
   network: NetworkId;
