@@ -47,7 +47,7 @@ Tables : `clients`, `social_accounts`, `strategies`, `posts`, `post_media`, `pub
 3. Secrets : uniquement dans `.env.local` (jamais commité) et les variables d'environnement Vercel. Maintiens `.env.example` à jour, sans valeurs.
 4. Appels externes côté serveur uniquement (API des réseaux et de l'IA).
 5. Jamais de double publication : passer la publication en statut `publishing` (verrou) avant l'envoi ; pas de nouvelle tentative automatique, relance manuelle seulement.
-6. Dates en UTC en base, affichées dans le fuseau du propriétaire (America/Toronto par défaut).
+6. Dates en UTC en base, affichées dans le fuseau du propriétaire (Africa/Conakry par défaut, public en Guinée).
 7. Ajouter un réseau = ajouter un fichier dans `lib/publishers/`, sans modifier le reste.
 8. Toute sortie de l'IA est validée par un schéma Zod ; en cas d'échec, une seule relance avec l'erreur, puis un échec propre.
 9. Textes de l'interface dans `lib/i18n/`, pas en dur dans les composants.

@@ -1,12 +1,14 @@
 import "server-only";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { getOwnerSettings } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
 import { isEmailAllowed } from "./allowed";
 
 // Vérifie côté serveur qu'un utilisateur autorisé est connecté et le renvoie.
 // À appeler dans chaque layout, page ou action protégée.
-export async function requireOwner() {
+// cache() : une seule vérification de session par requête, même si le layout et la page l'appellent
+export const requireOwner = cache(async function requireOwner() {
   const supabase = await createClient();
   const {
     data: { user },
@@ -17,15 +19,15 @@ export async function requireOwner() {
   if (!isEmailAllowed(user.email)) redirect("/auth/signout?error=forbidden");
 
   return user;
-}
+});
 
 // Contexte complet d'une requête protégée : client Supabase (RLS), utilisateur et paramètres
-export async function getOwnerContext() {
+export const getOwnerContext = cache(async function getOwnerContext() {
   const user = await requireOwner();
   const supabase = await createClient();
   const settings = await getOwnerSettings(supabase, user.id);
   return { supabase, user, settings };
-}
+});
 
 // Variante pour les actions serveur : ne redirige pas, renvoie null si non autorisé
 export async function getOwnerContextOrNull() {

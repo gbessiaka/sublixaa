@@ -4,7 +4,7 @@ import { fr } from "date-fns/locale";
 
 // Dates stockées en UTC, affichées dans le fuseau du propriétaire (NF-10)
 
-export const DEFAULT_TIMEZONE = "America/Toronto";
+export const DEFAULT_TIMEZONE = "Africa/Conakry";
 
 // "2026-12-03T09:30" (heure locale du fuseau) -> Date UTC
 export function localToUtc(local: string, timeZone: string): Date {
