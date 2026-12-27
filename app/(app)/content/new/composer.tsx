@@ -11,14 +11,27 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Dictionary } from "@/lib/i18n";
 import { interpolate } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/client";
+import { FacebookOptionsFields, TiktokOptionsFields, reelEligible } from "@/components/platform-options-fields";
+import { IMAGE_TYPES, MAX_IMAGE_BYTES, extensionFor, formatDuration, isVertical, isVideoFile, probeMedia, type MediaProbe } from "@/lib/media-client";
+import { MAX_VIDEO_BYTES, VIDEO_TYPES } from "@/lib/network-rules";
+import { facebookOptionsSchema, tiktokOptionsSchema, type FacebookOptions, type TiktokOptions } from "@/lib/platform-options";
 import { cn } from "@/lib/utils";
 import { registerMediaAction } from "../[id]/actions";
 import { createPostsAction, draftTextAction } from "./actions";
 
 type Mode = "write" | "draft";
 type Tone = keyof Dictionary["compose"]["tones"];
-type NetworkOption = { id: string; label: string; maxLength: number; mediaRequired: boolean; auto: boolean };
-type Picked = { file: File; url: string };
+type NetworkOption = {
+  id: string;
+  label: string;
+  maxLength: number;
+  mediaRequired: boolean;
+  auto: boolean;
+  minVideoSeconds: number;
+  maxVideoSeconds: number;
+  videoOnly: boolean;
+};
+type Picked = { file: File; url: string; video: boolean; probe: MediaProbe };
 
 function Panel({ icon: Icon, title, children, className }: { icon: LucideIcon; title: string; children: React.ReactNode; className?: string }) {
   return (
@@ -30,17 +43,6 @@ function Panel({ icon: Icon, title, children, className }: { icon: LucideIcon; t
       {children}
     </section>
   );
-}
-
-async function imageSize(file: File): Promise<{ width: number | null; height: number | null }> {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const size = { width: bitmap.width, height: bitmap.height };
-    bitmap.close();
-    return size;
-  } catch {
-    return { width: null, height: null };
-  }
 }
 
 export function Composer({
@@ -73,6 +75,8 @@ export function Composer({
   const [body, setBody] = useState("");
   const [hashtags, setHashtags] = useState("");
   const [images, setImages] = useState<Picked[]>([]);
+  const [tiktok, setTiktok] = useState<TiktokOptions>(() => tiktokOptionsSchema.parse({}));
+  const [facebook, setFacebook] = useState<FacebookOptions>(() => facebookOptionsSchema.parse({}));
   const [error, setError] = useState<string | null>(null);
   const [drafting, startDrafting] = useTransition();
   const [saving, startSaving] = useTransition();
@@ -90,19 +94,53 @@ export function Composer({
   const fullLength = body.trim().length + (link && !body.includes(link) ? link.length + 2 : 0) + tagList.reduce((s, h) => s + h.length + 2, 0);
   const tooLong = strictest ? fullLength > strictest.maxLength : false;
   const manual = chosen.filter((n) => !n.auto).map((n) => n.label);
-  const needsImage = chosen.some((n) => n.mediaRequired) && images.length === 0;
+  const needsImage = chosen.some((n) => n.mediaRequired && !n.videoOnly) && images.length === 0;
+  const video = images.find((i) => i.video) ?? null;
+  const videoInfo = video ? { vertical: isVertical(video.probe), durationSeconds: video.probe.durationSeconds } : null;
+  const v = t.video;
+  // Avertissements vidéo par réseau choisi (les règles sont revérifiées côté serveur)
+  const videoWarnings: string[] = [];
+  for (const n of chosen) {
+    if (n.videoOnly && !video) videoWarnings.push(v.warnings.tiktokNeedsVideo);
+    if (!video) continue;
+    const d = video.probe.durationSeconds;
+    if (d != null && (d < n.minVideoSeconds || d > n.maxVideoSeconds)) {
+      videoWarnings.push(interpolate(v.warnings.duration, { network: n.label, min: String(n.minVideoSeconds), max: String(n.maxVideoSeconds) }));
+    }
+    if ((n.id === "tiktok" || n.id === "instagram") && videoInfo && !videoInfo.vertical) {
+      videoWarnings.push(interpolate(v.warnings.vertical, { network: n.label }));
+    }
+    if (n.id === "instagram") videoWarnings.push(v.warnings.instagramReel);
+  }
   const busy = drafting || saving;
 
   function toggleNetwork(id: string) {
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   }
 
-  function onFiles(files: FileList | null) {
-    if (!files) return;
-    const ok = Array.from(files).filter((f) => ["image/jpeg", "image/png"].includes(f.type) && f.size <= 8 * 1024 * 1024);
-    if (ok.length < files.length) setError(c.imageHint);
-    setImages((prev) => [...prev, ...ok.map((file) => ({ file, url: URL.createObjectURL(file) }))]);
+  async function onFiles(files: FileList | null) {
+    if (!files?.length) return;
+    setError(null);
+    const list = Array.from(files);
     if (fileInput.current) fileInput.current.value = "";
+    const videoFile = list.find(isVideoFile);
+    // Une vidéo se publie seule : elle remplace les médias déjà choisis
+    if (videoFile) {
+      if (!VIDEO_TYPES.includes(videoFile.type)) return void setError(c.imageHint);
+      if (videoFile.size > MAX_VIDEO_BYTES) return void setError(v.tooLarge);
+      if (list.length > 1 || images.length > 0) setError(v.onlyOne);
+      const probe = await probeMedia(videoFile);
+      setImages((prev) => {
+        prev.forEach((i) => URL.revokeObjectURL(i.url));
+        return [{ file: videoFile, url: URL.createObjectURL(videoFile), video: true, probe }];
+      });
+      return;
+    }
+    if (video) return void setError(v.onlyOne);
+    const ok = list.filter((f) => IMAGE_TYPES.includes(f.type) && f.size <= MAX_IMAGE_BYTES);
+    if (ok.length < list.length) setError(c.imageHint);
+    const picked = await Promise.all(ok.map(async (file) => ({ file, url: URL.createObjectURL(file), video: false, probe: await probeMedia(file) })));
+    setImages((prev) => [...prev, ...picked]);
   }
 
   function removeImage(index: number) {
@@ -150,23 +188,34 @@ export function Composer({
         link: link || undefined,
         scheduledLocal: scheduledLocal || undefined,
         status,
+        options: { tiktok, facebook: { reel: facebook.reel && reelEligible(videoInfo) } },
       });
       if (!result.ok) return void setError(result.error);
 
-      // Images : envoyées dans le dossier de chaque publication, puis enregistrées
+      // Médias : envoyés une seule fois (connexion lente), puis copiés dans le dossier des autres publications
       let uploadFailed = false;
       if (images.length) {
         const supabase = createClient();
-        for (const postId of result.ids) {
-          for (const { file } of images) {
-            const ext = file.type === "image/png" ? "png" : "jpg";
-            const path = `${ownerId}/${postId}/${crypto.randomUUID()}.${ext}`;
-            const { error: upError } = await supabase.storage.from("post-media").upload(path, file, { contentType: file.type });
-            if (upError) {
+        const [firstId, ...otherIds] = result.ids;
+        for (const { file, probe } of images) {
+          const name = `${crypto.randomUUID()}.${extensionFor(file.type)}`;
+          const firstPath = `${ownerId}/${firstId}/${name}`;
+          const { error: upError } = await supabase.storage.from("post-media").upload(firstPath, file, { contentType: file.type });
+          if (upError) {
+            uploadFailed = true;
+            continue;
+          }
+          const meta = { mimeType: file.type, sizeBytes: file.size, width: probe.width, height: probe.height, durationSeconds: probe.durationSeconds };
+          const first = await registerMediaAction(firstId, { storagePath: firstPath, ...meta });
+          if (first?.error) uploadFailed = true;
+          for (const postId of otherIds) {
+            const path = `${ownerId}/${postId}/${name}`;
+            const { error: copyError } = await supabase.storage.from("post-media").copy(firstPath, path);
+            if (copyError) {
               uploadFailed = true;
               continue;
             }
-            const registered = await registerMediaAction(postId, { storagePath: path, mimeType: file.type, sizeBytes: file.size, ...(await imageSize(file)) });
+            const registered = await registerMediaAction(postId, { storagePath: path, ...meta });
             if (registered?.error) uploadFailed = true;
           }
         }
@@ -327,8 +376,12 @@ export function Composer({
               <ul className="flex flex-wrap gap-3">
                 {images.map((img, i) => (
                   <li key={img.url} className="relative">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={img.url} alt="" className="size-28 rounded-2xl object-cover" />
+                    {img.video ? (
+                      <video src={img.url} controls playsInline className="max-h-72 rounded-2xl bg-black" />
+                    ) : (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={img.url} alt="" className="size-28 rounded-2xl object-cover" />
+                    )}
                     <button
                       type="button"
                       onClick={() => removeImage(i)}
@@ -342,6 +395,24 @@ export function Composer({
                 ))}
               </ul>
             )}
+            {video && (
+              <p className="text-xs text-muted-foreground">
+                {interpolate(v.info, {
+                  orientation: videoInfo?.vertical ? v.vertical : v.horizontal,
+                  duration: formatDuration(video.probe.durationSeconds),
+                  size: (video.file.size / 1024 / 1024).toFixed(1),
+                })}
+              </p>
+            )}
+            {videoWarnings.length > 0 && (
+              <ul className="flex list-disc flex-col gap-1 pl-5 text-xs text-amber-700">
+                {[...new Set(videoWarnings)].map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            )}
+            {selected.includes("facebook") && video && <FacebookOptionsFields t={t} value={facebook} onChange={setFacebook} video={videoInfo} disabled={busy} />}
+            {selected.includes("tiktok") && <TiktokOptionsFields t={t} value={tiktok} onChange={setTiktok} disabled={busy} />}
             <div className="flex flex-wrap items-center gap-3">
               <Button type="button" variant="outline" onClick={() => fileInput.current?.click()} disabled={busy}>
                 <ImagePlus />
@@ -349,7 +420,14 @@ export function Composer({
               </Button>
               <span className="text-xs text-muted-foreground">{c.imageHint}</span>
             </div>
-            <input ref={fileInput} type="file" accept="image/jpeg,image/png" multiple hidden onChange={(e) => onFiles(e.target.files)} />
+            <input
+              ref={fileInput}
+              type="file"
+              accept={[...IMAGE_TYPES, ...VIDEO_TYPES].join(",")}
+              multiple
+              hidden
+              onChange={(e) => void onFiles(e.target.files)}
+            />
             {needsImage && <p className="text-xs text-amber-700">{c.imageRequired}</p>}
           </Panel>
         </div>

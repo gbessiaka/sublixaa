@@ -116,7 +116,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const countPosts = () => supabase.from("posts").select("id", { count: "exact", head: true });
 
   const [planned, published, recent, toReview, failed, stuck, accounts, monthPosts, costs] = await Promise.all([
-    byNetwork(supabase.from("posts").select("id, scheduled_at, network, body, topic, status, clients(name), post_media(storage_path, position)"))
+    byNetwork(supabase.from("posts").select("id, scheduled_at, network, body, topic, status, clients(name), post_media(storage_path, mime_type, position)"))
       .gte("scheduled_at", weekStart.toISOString())
       .lte("scheduled_at", in28Days.toISOString())
       .in("status", PLANNED)
@@ -170,7 +170,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   }
 
   // Vignettes des prochaines publications (URL signées, bucket privé)
-  const firstMedia = (p: (typeof upcomingRows)[number]) => [...(p.post_media ?? [])].sort((a, b) => a.position - b.position)[0]?.storage_path;
+  const firstMediaRow = (p: (typeof upcomingRows)[number]) => [...(p.post_media ?? [])].sort((a, b) => a.position - b.position)[0];
+  const firstMedia = (p: (typeof upcomingRows)[number]) => firstMediaRow(p)?.storage_path;
   const shown = upcomingRows.slice(0, 5);
   const paths = shown.map(firstMedia).filter((x): x is string => !!x);
   const signed = paths.length ? ((await supabase.storage.from("post-media").createSignedUrls(paths, 3600)).data ?? []) : [];
@@ -281,10 +282,14 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
               {shown.map((p, i) => {
                 const path = firstMedia(p);
                 const url = path ? urlByPath.get(path) : undefined;
+                const isVideo = firstMediaRow(p)?.mime_type.startsWith("video/");
                 return (
                   <Link key={p.id} href={`/content/${p.id}`} className="group flex flex-col gap-2">
                     <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-secondary">
-                      {url ? (
+                      {url && isVideo ? (
+                        // Première image de la vidéo, sans la télécharger entièrement
+                        <video src={`${url}#t=0.5`} muted playsInline preload="metadata" className="size-full object-cover" />
+                      ) : url ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={url} alt="" className="size-full object-cover transition-transform group-hover:scale-105" />
                       ) : (

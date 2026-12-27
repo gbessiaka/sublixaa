@@ -56,7 +56,11 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/api/e
   // Images téléchargées côté serveur depuis le stockage privé
   const items = await Promise.all(
     (posts ?? []).map(async (p) => {
-      const media = [...(p.post_media ?? [])].sort((a, b) => a.position - b.position).slice(0, 4);
+      // Le PDF n'intègre que les images (pas les vidéos)
+      const media = [...(p.post_media ?? [])]
+        .filter((m) => m.mime_type.startsWith("image/"))
+        .sort((a, b) => a.position - b.position)
+        .slice(0, 4);
       const images = await Promise.all(
         media.map(async (m) => {
           const { data } = await ctx.supabase.storage.from("post-media").download(m.storage_path);

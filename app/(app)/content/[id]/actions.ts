@@ -8,12 +8,14 @@ import { buildAiContext } from "@/lib/ai/context";
 import { getOwnerContextOrNull } from "@/lib/auth/session";
 import { localToUtc } from "@/lib/dates";
 import { getDictionary, interpolate } from "@/lib/i18n";
-import { normalizeHashtag } from "@/lib/network-rules";
+import { MAX_VIDEO_BYTES, VIDEO_TYPES, isVideoType, normalizeHashtag } from "@/lib/network-rules";
+import { parsePlatformOptions } from "@/lib/platform-options";
 import { schedulingIssues } from "@/lib/post-validation";
 import { publishesAutomatically } from "@/lib/publishers";
 import { EDITABLE_STATUSES, MANUAL_TRANSITIONS } from "@/lib/posts";
 import { publishPost } from "@/lib/publishing";
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { Json } from "@/lib/supabase/database.types";
 
 function revalidate(postId: string) {
   revalidatePath(`/content/${postId}`);
@@ -173,17 +175,28 @@ export async function deletePostAction(postId: string) {
   redirect("/content");
 }
 
-// F-20 : enregistre une image déjà envoyée dans le stockage par le navigateur
+const MEDIA_TYPES = ["image/jpeg", "image/png", ...VIDEO_TYPES];
+
+// F-20 : enregistre une image ou une vidéo déjà envoyée dans le stockage par le navigateur
 export async function registerMediaAction(
   postId: string,
-  media: { storagePath: string; mimeType: string; sizeBytes: number; width: number | null; height: number | null },
+  media: {
+    storagePath: string;
+    mimeType: string;
+    sizeBytes: number;
+    width: number | null;
+    height: number | null;
+    durationSeconds?: number | null;
+  },
 ): Promise<ActionState> {
   const t = getDictionary();
   const ctx = await getOwnerContextOrNull();
   if (!ctx) return { error: t.auth.errors.forbidden };
   // Le fichier doit être dans le dossier du propriétaire et de cette publication
   if (!media.storagePath.startsWith(`${ctx.user.id}/${postId}/`)) return { error: t.post.errors.upload };
-  if (!["image/jpeg", "image/png"].includes(media.mimeType)) return { error: t.post.errors.upload };
+  if (!MEDIA_TYPES.includes(media.mimeType)) return { error: t.post.errors.upload };
+  if (isVideoType(media.mimeType) && media.sizeBytes > MAX_VIDEO_BYTES) return { error: t.post.errors.upload };
+  const duration = typeof media.durationSeconds === "number" && Number.isFinite(media.durationSeconds) ? media.durationSeconds : null;
   const { data: post } = await ctx.supabase.from("posts").select("id, status").eq("id", postId).maybeSingle();
   if (!post || !EDITABLE_STATUSES.includes(post.status as never)) return { error: t.post.errors.invalidTransition };
   const { count } = await ctx.supabase.from("post_media").select("id", { count: "exact", head: true }).eq("post_id", postId);
@@ -194,6 +207,7 @@ export async function registerMediaAction(
     size_bytes: media.sizeBytes,
     width: media.width,
     height: media.height,
+    duration_seconds: duration,
     position: count ?? 0,
   });
   if (error) return { error: t.post.errors.upload };
@@ -207,4 +221,20 @@ export async function removeMediaAction(postId: string, mediaId: string) {
   const { data } = await ctx.supabase.from("post_media").delete().eq("id", mediaId).select("storage_path");
   if (data?.[0]) await ctx.supabase.storage.from("post-media").remove([data[0].storage_path]);
   revalidate(postId);
+}
+
+// Options propres au réseau (TikTok : interactions et consentement ; Facebook : Reel)
+export async function savePlatformOptionsAction(postId: string, options: unknown): Promise<ActionState> {
+  const t = getDictionary();
+  const ctx = await getOwnerContextOrNull();
+  if (!ctx) return { error: t.auth.errors.forbidden };
+  const { data: post } = await ctx.supabase.from("posts").select("id, status, network").eq("id", postId).maybeSingle();
+  if (!post || !EDITABLE_STATUSES.includes(post.status as never)) return { error: t.post.errors.invalidTransition };
+  const { error } = await ctx.supabase
+    .from("posts")
+    .update({ platform_options: parsePlatformOptions(post.network, options) as Json })
+    .eq("id", postId);
+  if (error) return { error: t.common.unknownError };
+  revalidate(postId);
+  return { ok: true, message: t.common.saved };
 }

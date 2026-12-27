@@ -41,6 +41,8 @@ export type PublishInput = {
   text: string;
   media: PublishMedia[];
   account: PublishAccount;
+  // Options propres au réseau (posts.platform_options), validées par lib/platform-options
+  options: Record<string, unknown>;
 };
 
 // Résumé de l'échange, conservé dans publish_logs (NF-08) — jamais de jeton

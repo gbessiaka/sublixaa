@@ -8,6 +8,8 @@ import { getOwnerContextOrNull } from "@/lib/auth/session";
 import { localToUtc } from "@/lib/dates";
 import { getDictionary, interpolate } from "@/lib/i18n";
 import { NETWORK_RULES, isNetworkId, normalizeHashtag, type NetworkId } from "@/lib/network-rules";
+import { parsePlatformOptions } from "@/lib/platform-options";
+import type { Json } from "@/lib/supabase/database.types";
 
 export type DraftResult = { ok: true; body: string; hashtags: string[] } | { ok: false; error: string };
 export type CreateResult = { ok: true; ids: string[] } | { ok: false; error: string };
@@ -75,6 +77,8 @@ const createSchema = z.object({
   link: z.string().trim().max(500).optional(),
   scheduledLocal: z.string().optional(),
   status: z.enum(["draft", "to_review"]),
+  // Options par réseau (ex. { tiktok: {...}, facebook: { reel: true } }), validées réseau par réseau
+  options: z.record(z.string(), z.unknown()).optional(),
 });
 
 // Enregistre la publication : une ligne par réseau choisi (même texte, ajustable ensuite réseau par réseau)
@@ -117,6 +121,7 @@ export async function createPostsAction(input: z.input<typeof createSchema>): Pr
     hashtags: tags,
     scheduled_at: scheduledAt,
     status,
+    platform_options: parsePlatformOptions(network, parsed.data.options?.[network]) as Json,
   }));
   const { data: inserted, error } = await ctx.supabase.from("posts").insert(rows).select("id");
   if (error || !inserted) return { ok: false, error: t.common.unknownError };

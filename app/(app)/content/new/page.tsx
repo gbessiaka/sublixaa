@@ -39,6 +39,9 @@ export default async function NewPostPage({ searchParams }: PageProps<"/content/
             maxLength: NETWORK_RULES[id].maxLength,
             mediaRequired: NETWORK_RULES[id].mediaRequired,
             auto: publishesAutomatically(id),
+            minVideoSeconds: NETWORK_RULES[id].minVideoSeconds,
+            maxVideoSeconds: NETWORK_RULES[id].maxVideoSeconds,
+            videoOnly: NETWORK_RULES[id].videoOnly,
           }))}
         />
       )}

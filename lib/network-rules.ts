@@ -10,13 +10,30 @@ export type NetworkRules = {
   allowedImageTypes: string[];
   maxImageBytes: number;
   maxImages: number;
-  // false : publication manuelle (TikTok dans le MVP)
+  // Vidéo : une seule par publication, sans image (durées en secondes, selon la doc du connecteur)
+  allowedVideoTypes: string[];
+  maxVideoBytes: number;
+  minVideoSeconds: number;
+  maxVideoSeconds: number;
+  // true : ce réseau ne publie que des vidéos (TikTok)
+  videoOnly: boolean;
+  // false : publication manuelle ; true : automatique si un adaptateur est configuré
   autoPublish: boolean;
   // Couleur d'identification dans l'interface
   color: string;
   // Consigne de style transmise à l'IA
   aiStyle: string;
 };
+
+export const VIDEO_TYPES = ["video/mp4", "video/quicktime"];
+// Limite par fichier du stockage (offre Supabase gratuite)
+export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+// Reel Facebook : vidéo verticale de 3 à 90 secondes
+export const FACEBOOK_REEL = { minSeconds: 3, maxSeconds: 90 };
+
+export function isVideoType(mime: string): boolean {
+  return mime.startsWith("video/");
+}
 
 export const NETWORK_RULES: Record<NetworkId, NetworkRules> = {
   instagram: {
@@ -26,6 +43,11 @@ export const NETWORK_RULES: Record<NetworkId, NetworkRules> = {
     allowedImageTypes: ["image/jpeg"],
     maxImageBytes: 8 * 1024 * 1024,
     maxImages: 10,
+    allowedVideoTypes: VIDEO_TYPES,
+    maxVideoBytes: MAX_VIDEO_BYTES,
+    minVideoSeconds: 3,
+    maxVideoSeconds: 900,
+    videoOnly: false,
     autoPublish: true,
     color: "#d62976",
     aiStyle:
@@ -38,6 +60,11 @@ export const NETWORK_RULES: Record<NetworkId, NetworkRules> = {
     allowedImageTypes: ["image/jpeg", "image/png"],
     maxImageBytes: 4 * 1024 * 1024,
     maxImages: 10,
+    allowedVideoTypes: VIDEO_TYPES,
+    maxVideoBytes: MAX_VIDEO_BYTES,
+    minVideoSeconds: 1,
+    maxVideoSeconds: 14400,
+    videoOnly: false,
     autoPublish: true,
     color: "#1877f2",
     aiStyle:
@@ -50,6 +77,11 @@ export const NETWORK_RULES: Record<NetworkId, NetworkRules> = {
     allowedImageTypes: ["image/jpeg", "image/png"],
     maxImageBytes: 8 * 1024 * 1024,
     maxImages: 9,
+    allowedVideoTypes: VIDEO_TYPES,
+    maxVideoBytes: MAX_VIDEO_BYTES,
+    minVideoSeconds: 3,
+    maxVideoSeconds: 600,
+    videoOnly: false,
     autoPublish: true,
     color: "#0a66c2",
     aiStyle:
@@ -62,6 +94,11 @@ export const NETWORK_RULES: Record<NetworkId, NetworkRules> = {
     allowedImageTypes: ["image/jpeg", "image/png"],
     maxImageBytes: 8 * 1024 * 1024,
     maxImages: 9,
+    allowedVideoTypes: VIDEO_TYPES,
+    maxVideoBytes: MAX_VIDEO_BYTES,
+    minVideoSeconds: 3,
+    maxVideoSeconds: 1800,
+    videoOnly: false,
     autoPublish: true,
     color: "#004182",
     aiStyle:
@@ -74,6 +111,11 @@ export const NETWORK_RULES: Record<NetworkId, NetworkRules> = {
     allowedImageTypes: ["image/jpeg", "image/png"],
     maxImageBytes: 5 * 1024 * 1024,
     maxImages: 4,
+    allowedVideoTypes: VIDEO_TYPES,
+    maxVideoBytes: MAX_VIDEO_BYTES,
+    minVideoSeconds: 1,
+    maxVideoSeconds: 140,
+    videoOnly: false,
     autoPublish: true,
     color: "#111111",
     aiStyle:
@@ -82,11 +124,17 @@ export const NETWORK_RULES: Record<NetworkId, NetworkRules> = {
   tiktok: {
     maxLength: 2200,
     maxHashtags: null,
-    mediaRequired: false,
+    mediaRequired: true,
     allowedImageTypes: [],
     maxImageBytes: 0,
     maxImages: 0,
-    autoPublish: false,
+    allowedVideoTypes: VIDEO_TYPES,
+    maxVideoBytes: MAX_VIDEO_BYTES,
+    minVideoSeconds: 3,
+    maxVideoSeconds: 600,
+    videoOnly: true,
+    // Automatique via le connecteur unifié (vidéo verticale conseillée), sinon manuel
+    autoPublish: true,
     color: "#25f4ee",
     aiStyle:
       "TikTok (légende de vidéo) : accroche orale, ton décontracté, courte légende, 3 à 5 hashtags. Ajouter une idée de vidéo dans visual_idea.",
@@ -124,7 +172,7 @@ export function textLength(text: string): number {
   return Array.from(text).length;
 }
 
-export type MediaInfo = { mime_type: string; size_bytes: number };
+export type MediaInfo = { mime_type: string; size_bytes: number; duration_seconds?: number | null };
 
 export type ValidationIssue =
   | { code: "tooLong"; length: number; max: number }
@@ -133,6 +181,11 @@ export type ValidationIssue =
   | { code: "mediaType"; mime: string }
   | { code: "mediaTooLarge"; maxMb: number }
   | { code: "tooManyMedia"; max: number }
+  | { code: "videoRequired" }
+  | { code: "videoAlone" }
+  | { code: "videoType"; mime: string }
+  | { code: "videoTooLarge"; maxMb: number }
+  | { code: "videoDuration"; min: number; max: number }
   | { code: "emptyText" }
   | { code: "unknownNetwork" };
 
@@ -154,11 +207,23 @@ export function validatePost(
   if (rules.maxHashtags !== null && tagCount > rules.maxHashtags) {
     issues.push({ code: "tooManyHashtags", count: tagCount, max: rules.maxHashtags });
   }
-  if (rules.mediaRequired && media.length === 0) issues.push({ code: "mediaRequired" });
-  if (media.length > rules.maxImages && rules.maxImages > 0) {
+  if (rules.mediaRequired && media.length === 0) issues.push(rules.videoOnly ? { code: "videoRequired" } : { code: "mediaRequired" });
+  const videos = media.filter((m) => isVideoType(m.mime_type));
+  const images = media.filter((m) => !isVideoType(m.mime_type));
+  if (rules.videoOnly && media.length > 0 && videos.length === 0) issues.push({ code: "videoRequired" });
+  if (videos.length > 0 && media.length > 1) issues.push({ code: "videoAlone" });
+  for (const v of videos) {
+    if (!rules.allowedVideoTypes.includes(v.mime_type)) issues.push({ code: "videoType", mime: v.mime_type });
+    if (v.size_bytes > rules.maxVideoBytes) issues.push({ code: "videoTooLarge", maxMb: Math.round(rules.maxVideoBytes / 1024 / 1024) });
+    const d = v.duration_seconds;
+    if (d != null && (d < rules.minVideoSeconds || d > rules.maxVideoSeconds)) {
+      issues.push({ code: "videoDuration", min: rules.minVideoSeconds, max: rules.maxVideoSeconds });
+    }
+  }
+  if (images.length > rules.maxImages && rules.maxImages > 0) {
     issues.push({ code: "tooManyMedia", max: rules.maxImages });
   }
-  for (const m of media) {
+  for (const m of images) {
     if (!rules.allowedImageTypes.includes(m.mime_type)) issues.push({ code: "mediaType", mime: m.mime_type });
     if (rules.maxImageBytes > 0 && m.size_bytes > rules.maxImageBytes) {
       issues.push({ code: "mediaTooLarge", maxMb: Math.round(rules.maxImageBytes / 1024 / 1024) });

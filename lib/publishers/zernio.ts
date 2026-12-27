@@ -1,9 +1,10 @@
 import "server-only";
 import { connectorPlatform, createPost, getPost, legOutcome } from "@/lib/connector/zernio";
 import type { NetworkId } from "@/lib/network-rules";
+import { readFacebookOptions, readTiktokOptions } from "@/lib/platform-options";
 import type { PublishInput, PublishResult, Publisher } from "./types";
 
-// Adaptateur « connecteur » : publie sur Facebook, Instagram, LinkedIn et X via Zernio.
+// Adaptateur « connecteur » : publie sur Facebook, Instagram, LinkedIn, X et TikTok via Zernio.
 // La connexion des comptes passe par l'écran hébergé du connecteur (voir app/api/oauth),
 // donc pas d'échange OAuth ni de jeton ici.
 
@@ -12,6 +13,27 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function mediaType(mime: string): "image" | "video" {
   return mime.startsWith("video/") ? "video" : "image";
+}
+
+// Options envoyées au connecteur selon le réseau (noms de champs de la doc Zernio v2)
+function platformOptionsFor(network: NetworkId, input: PublishInput): Record<string, unknown> {
+  const hasVideo = input.media.some((m) => m.mimeType.startsWith("video/"));
+  if (network === "tiktok") {
+    const o = readTiktokOptions(input.options);
+    return {
+      privacyLevel: "PUBLIC_TO_EVERYONE",
+      allowComment: o.allowComment,
+      allowDuet: o.allowDuet,
+      allowStitch: o.allowStitch,
+      // Consentement donné dans Sublixaa (aperçu vu, options choisies) : vérifié avant la programmation
+      contentPreviewConfirmed: o.consent,
+      expressConsentGiven: o.consent,
+      ...(o.brandContent ? { commercialContentType: "brand_organic" } : {}),
+    };
+  }
+  if (network === "facebook" && hasVideo && readFacebookOptions(input.options).reel) return { contentType: "reel" };
+  if (network === "instagram" && hasVideo) return { shareToFeed: true };
+  return {};
 }
 
 async function publish(network: NetworkId, input: PublishInput): Promise<PublishResult> {
@@ -26,6 +48,7 @@ async function publish(network: NetworkId, input: PublishInput): Promise<Publish
     accountId: input.account.externalId,
     content: input.text,
     media: input.media.map((m) => ({ type: mediaType(m.mimeType), url: m.url, mimeType: m.mimeType })),
+    platformOptions: platformOptionsFor(network, input),
   });
   const trace = { request, status: res.status, body: res.text.slice(0, 4000) };
   if (!res.ok || !post) {
@@ -70,4 +93,4 @@ function makePublisher(network: NetworkId): Publisher {
   };
 }
 
-export const zernioPublishers: Publisher[] = (["facebook", "instagram", "linkedin_person", "linkedin_page", "x"] as const).map(makePublisher);
+export const zernioPublishers: Publisher[] = (["facebook", "instagram", "linkedin_person", "linkedin_page", "x", "tiktok"] as const).map(makePublisher);

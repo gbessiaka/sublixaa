@@ -4,6 +4,7 @@ import { getFreshAccount } from "@/lib/accounts";
 import { getPost, isConnectorEnabled, legOutcome } from "@/lib/connector/zernio";
 import { composeText, validatePost } from "@/lib/network-rules";
 import type { PostStatus } from "@/lib/posts";
+import { parsePlatformOptions } from "@/lib/platform-options";
 import { getPublisher, publishesAutomatically, type PublishResult } from "@/lib/publishers";
 import type { Database, Json } from "@/lib/supabase/database.types";
 
@@ -72,15 +73,15 @@ export async function publishPost(
 
     const media = [];
     for (const m of mediaRows ?? []) {
-      const { data: signed } = await admin.storage.from("post-media").createSignedUrl(m.storage_path, 3600);
-      if (!signed) return await fail("Image introuvable dans le stockage.");
+      const { data: signed } = await admin.storage.from("post-media").createSignedUrl(m.storage_path, 24 * 3600);
+      if (!signed) return await fail("Média introuvable dans le stockage.");
       media.push({
         url: signed.signedUrl,
         mimeType: m.mime_type,
         sizeBytes: m.size_bytes,
         bytes: async () => {
           const { data, error } = await admin.storage.from("post-media").download(m.storage_path);
-          if (error || !data) throw new Error("Lecture de l'image impossible");
+          if (error || !data) throw new Error("Lecture du média impossible");
           return data.arrayBuffer();
         },
       });
@@ -93,6 +94,7 @@ export async function publishPost(
       text: composeText(post.body, post.hashtags),
       media,
       account,
+      options: parsePlatformOptions(post.network, post.platform_options),
     });
 
     if (!result.ok) return await fail(result.error, result);

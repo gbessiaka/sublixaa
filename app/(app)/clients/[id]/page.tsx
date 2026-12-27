@@ -120,7 +120,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
               );
             })}
           </div>
-          <p className="text-xs text-muted-foreground">{t.accounts.manualOnly}</p>
+          {!getPublisher("tiktok") && <p className="text-xs text-muted-foreground">{t.accounts.manualOnly}</p>}
         </CardContent>
       </Card>
 

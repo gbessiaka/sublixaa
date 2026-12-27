@@ -20,6 +20,7 @@ const PLATFORMS: Partial<Record<NetworkId, string>> = {
   linkedin_person: "linkedin",
   linkedin_page: "linkedin",
   x: "twitter",
+  tiktok: "tiktok",
 };
 
 export function isConnectorEnabled(): boolean {
@@ -146,6 +147,7 @@ export async function createPost(params: {
   accountId: string;
   content: string;
   media: { type: "image" | "video"; url: string; mimeType: string }[];
+  platformOptions?: Record<string, unknown>;
 }): Promise<{ res: HttpResult; post: ConnectorPost | null }> {
   const res = await call("/posts", {
     method: "POST",
@@ -153,7 +155,13 @@ export async function createPost(params: {
     idempotencyKey: `${params.postId}-${params.attempt}`,
     body: JSON.stringify({
       content: params.content,
-      platforms: [{ platform: params.platform, accountId: params.accountId }],
+      platforms: [
+        {
+          platform: params.platform,
+          accountId: params.accountId,
+          ...(params.platformOptions && Object.keys(params.platformOptions).length ? { platformOptions: params.platformOptions } : {}),
+        },
+      ],
       mediaItems: params.media.map((m) => ({ type: m.type, url: m.url, mimeType: m.mimeType })),
       publishNow: true,
       externalId: params.postId,

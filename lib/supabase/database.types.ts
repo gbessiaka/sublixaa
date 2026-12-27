@@ -105,14 +105,14 @@ isOneToOne: false
                   ]
                 },"post_media": {
                   Row: {
-                    "created_at": string,"height": number | null,"id": string,"mime_type": string,"position": number,"post_id": string,"size_bytes": number,"storage_path": string,"updated_at": string,"width": number | null
+                    "created_at": string,"duration_seconds": number | null,"height": number | null,"id": string,"mime_type": string,"position": number,"post_id": string,"size_bytes": number,"storage_path": string,"updated_at": string,"width": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"height"?: number | null,"id"?: string,"mime_type": string,"position"?: number,"post_id": string,"size_bytes": number,"storage_path": string,"updated_at"?: string,"width"?: number | null
+                    "created_at"?: string,"duration_seconds"?: number | null,"height"?: number | null,"id"?: string,"mime_type": string,"position"?: number,"post_id": string,"size_bytes": number,"storage_path": string,"updated_at"?: string,"width"?: number | null
                   }
                   Update: {
-                    "created_at"?: string,"height"?: number | null,"id"?: string,"mime_type"?: string,"position"?: number,"post_id"?: string,"size_bytes"?: number,"storage_path"?: string,"updated_at"?: string,"width"?: number | null
+                    "created_at"?: string,"duration_seconds"?: number | null,"height"?: number | null,"id"?: string,"mime_type"?: string,"position"?: number,"post_id"?: string,"size_bytes"?: number,"storage_path"?: string,"updated_at"?: string,"width"?: number | null
                   }
                   Relationships: [
                     {
@@ -125,14 +125,14 @@ isOneToOne: false
                   ]
                 },"posts": {
                   Row: {
-                    "attempts": number,"body": string,"client_id": string,"created_at": string,"error_message": string | null,"external_post_id": string | null,"hashtags": (string)[],"id": string,"network": string,"owner_id": string,"pillar": string | null,"published_at": string | null,"published_url": string | null,"scheduled_at": string | null,"social_account_id": string | null,"status": string,"strategy_id": string | null,"topic": string | null,"updated_at": string,"visual_idea": string | null
+                    "attempts": number,"body": string,"client_id": string,"created_at": string,"error_message": string | null,"external_post_id": string | null,"hashtags": (string)[],"id": string,"network": string,"owner_id": string,"pillar": string | null,"platform_options": Json,"published_at": string | null,"published_url": string | null,"scheduled_at": string | null,"social_account_id": string | null,"status": string,"strategy_id": string | null,"topic": string | null,"updated_at": string,"visual_idea": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "attempts"?: number,"body"?: string,"client_id": string,"created_at"?: string,"error_message"?: string | null,"external_post_id"?: string | null,"hashtags"?: (string)[],"id"?: string,"network": string,"owner_id"?: string,"pillar"?: string | null,"published_at"?: string | null,"published_url"?: string | null,"scheduled_at"?: string | null,"social_account_id"?: string | null,"status"?: string,"strategy_id"?: string | null,"topic"?: string | null,"updated_at"?: string,"visual_idea"?: string | null
+                    "attempts"?: number,"body"?: string,"client_id": string,"created_at"?: string,"error_message"?: string | null,"external_post_id"?: string | null,"hashtags"?: (string)[],"id"?: string,"network": string,"owner_id"?: string,"pillar"?: string | null,"platform_options"?: Json,"published_at"?: string | null,"published_url"?: string | null,"scheduled_at"?: string | null,"social_account_id"?: string | null,"status"?: string,"strategy_id"?: string | null,"topic"?: string | null,"updated_at"?: string,"visual_idea"?: string | null
                   }
                   Update: {
-                    "attempts"?: number,"body"?: string,"client_id"?: string,"created_at"?: string,"error_message"?: string | null,"external_post_id"?: string | null,"hashtags"?: (string)[],"id"?: string,"network"?: string,"owner_id"?: string,"pillar"?: string | null,"published_at"?: string | null,"published_url"?: string | null,"scheduled_at"?: string | null,"social_account_id"?: string | null,"status"?: string,"strategy_id"?: string | null,"topic"?: string | null,"updated_at"?: string,"visual_idea"?: string | null
+                    "attempts"?: number,"body"?: string,"client_id"?: string,"created_at"?: string,"error_message"?: string | null,"external_post_id"?: string | null,"hashtags"?: (string)[],"id"?: string,"network"?: string,"owner_id"?: string,"pillar"?: string | null,"platform_options"?: Json,"published_at"?: string | null,"published_url"?: string | null,"scheduled_at"?: string | null,"social_account_id"?: string | null,"status"?: string,"strategy_id"?: string | null,"topic"?: string | null,"updated_at"?: string,"visual_idea"?: string | null
                   }
                   Relationships: [
                     {

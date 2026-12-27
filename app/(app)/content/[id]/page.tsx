@@ -16,10 +16,12 @@ import {
   regeneratePostAction,
   registerMediaAction,
   removeMediaAction,
+  savePlatformOptionsAction,
   savePostAction,
   transitionPostAction,
 } from "./actions";
 import { MediaManager } from "./media-manager";
+import { PlatformOptionsEditor } from "./platform-options-editor";
 import { ActionButton, CopyTextButton, PostEditor, RegenerateForm } from "./post-editor";
 
 export default async function PostPage({ params }: PageProps<"/content/[id]">) {
@@ -40,7 +42,7 @@ export default async function PostPage({ params }: PageProps<"/content/[id]">) {
   const mediaWithUrls = await Promise.all(
     (media ?? []).map(async (m) => {
       const { data } = await supabase.storage.from("post-media").createSignedUrl(m.storage_path, 3600);
-      return { id: m.id, url: data?.signedUrl ?? null, mime_type: m.mime_type, size_bytes: m.size_bytes };
+      return { id: m.id, url: data?.signedUrl ?? null, mime_type: m.mime_type, size_bytes: m.size_bytes, duration_seconds: m.duration_seconds };
     }),
   );
 
@@ -50,6 +52,11 @@ export default async function PostPage({ params }: PageProps<"/content/[id]">) {
   const issues = validatePost(post.network, post.body, post.hashtags, media ?? []).map((i) => issueMessage(t.post.issues, i));
   const can = (key: keyof typeof MANUAL_TRANSITIONS) => MANUAL_TRANSITIONS[key].from.includes(status);
   const clientName = (post.clients as { name: string } | null)?.name ?? "";
+  const videoRow = (media ?? []).find((m) => m.mime_type.startsWith("video/"));
+  const videoInfo = videoRow
+    ? { vertical: Boolean(videoRow.width && videoRow.height && videoRow.height > videoRow.width), durationSeconds: videoRow.duration_seconds }
+    : null;
+  const optionsNetwork = post.network === "tiktok" || (post.network === "facebook" && videoInfo) ? (post.network as "tiktok" | "facebook") : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -105,7 +112,7 @@ export default async function PostPage({ params }: PageProps<"/content/[id]">) {
               {!locked && <RegenerateForm t={t} action={regeneratePostAction.bind(null, id)} />}
             </CardContent>
           </Card>
-          {rules && rules.maxImages > 0 && (
+          {rules && (rules.maxImages > 0 || rules.allowedVideoTypes.length > 0) && (
             <Card>
               <CardHeader>
                 <CardTitle>{t.post.media}</CardTitle>
@@ -119,6 +126,23 @@ export default async function PostPage({ params }: PageProps<"/content/[id]">) {
                   locked={locked}
                   register={registerMediaAction.bind(null, id)}
                   remove={removeMediaAction.bind(null, id)}
+                />
+              </CardContent>
+            </Card>
+          )}
+          {optionsNetwork && (
+            <Card>
+              <CardHeader>
+                <CardTitle>{t.video.optionsTitle}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <PlatformOptionsEditor
+                  t={t}
+                  network={optionsNetwork}
+                  initial={post.platform_options}
+                  video={videoInfo}
+                  locked={locked}
+                  save={savePlatformOptionsAction.bind(null, id)}
                 />
               </CardContent>
             </Card>
